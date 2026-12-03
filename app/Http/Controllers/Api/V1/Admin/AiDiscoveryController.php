@@ -11,6 +11,7 @@ use App\Services\AI\AiSettings;
 use App\Services\DataEngine\BusinessDiscovery;
 use App\Services\DataEngine\DiscoveryReview;
 use App\Services\DataEngine\SchedulerHealth;
+use App\Services\Reports\ListingsReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -122,6 +123,8 @@ class AiDiscoveryController extends AdminController
                 'status' => $r->status,
                 'category_slug' => $r->category_slug,
                 'found_count' => $r->found_count,
+                'described_count' => $r->described_count,
+                'published_count' => $r->published_count,
                 'ai_tokens' => $r->ai_tokens,
                 'stats' => $r->stats,
                 'error' => $r->error,
@@ -132,6 +135,16 @@ class AiDiscoveryController extends AdminController
             ]),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
+    }
+
+    /**
+     * Listings added, indexed, visited and claimed per month (Admin > Discovery runs).
+     */
+    public function report(Request $request, ListingsReport $report): JsonResponse
+    {
+        $data = $request->validate(['months' => ['nullable', 'integer', 'between:1,24']]);
+
+        return response()->json(['data' => $report->months((int) ($data['months'] ?? 6))]);
     }
 
     /**

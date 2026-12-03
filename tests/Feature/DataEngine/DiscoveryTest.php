@@ -40,6 +40,9 @@ class DiscoveryTest extends AdminTestCase
         config([
             'ai.default' => 'groq',
             'discovery.pause_ms' => 0,
+            // These tests cover the Overpass path (off by default since the monthly extract import).
+            'discovery.overpass.enabled' => true,
+            'discovery.overpass.cache_hours' => 0,
             'discovery.categories' => [
                 'cafes' => ['osm' => ['amenity=cafe'], 'search' => 'cafes'],
                 'clinics' => ['osm' => ['amenity=clinic'], 'search' => 'clinics'],
@@ -261,7 +264,7 @@ class DiscoveryTest extends AdminTestCase
         $this->osmElements = [$this->cafe(9, 'Cafe Nine', [], 30.40, 78.10)];
         $this->postJson('/api/v1/admin/ai/runs', ['category_slug' => 'cafes'])->assertAccepted();
         $run = AiRun::where('trigger', 'manual')->sole();
-        $this->assertSame(AiRun::COMPLETED, $run->status);
+        $this->assertSame(AiRun::DEGRADED, $run->status, 'no AI key, so descriptions were skipped');
         $this->assertTrue(AiDiscovery::where('name', 'Cafe Nine')->exists());
         $this->getJson('/api/v1/admin/ai/runs')->assertOk()->assertJsonPath('data.0.found_count', 1);
 
@@ -309,7 +312,7 @@ class DiscoveryTest extends AdminTestCase
         app(BusinessDiscovery::class)->run('manual', queued: $run); // second claimant loses
 
         $this->assertSame(1, AiDiscovery::count());
-        $this->assertSame(AiRun::COMPLETED, $run->fresh()->status);
+        $this->assertSame(AiRun::DEGRADED, $run->fresh()->status, 'finished, descriptions skipped (no AI key)');
     }
 
     public function test_one_osm_request_per_run_with_fallback_to_a_mirror(): void
@@ -336,16 +339,16 @@ class DiscoveryTest extends AdminTestCase
         $this->assertSame('cafes', AiDiscovery::firstWhere('name', 'Mirror Cafe')->category->slug);
     }
 
-    public function test_osm_outage_is_recorded_and_the_run_still_completes(): void
+    public function test_osm_outage_is_recorded_and_the_run_is_degraded(): void
     {
-        $this->configure(['use_web_search' => false, 'groq_api_key' => null]);
+        $this->configure(['use_web_search' => false]);
         Http::swap(new Factory);
         Http::fake(['*' => Http::response('busy', 504)]);
 
         $this->artisan('doon:discover')->assertSuccessful();
 
         $run = AiRun::sole();
-        $this->assertSame(AiRun::COMPLETED, $run->status);
+        $this->assertSame(AiRun::DEGRADED, $run->status);
         $this->assertStringContainsString('OpenStreetMap servers are busy', $run->error);
         $this->assertSame([], $run->stats['cafes']['errors'], 'recorded once on the run, not per category');
     }
@@ -500,7 +503,7 @@ class DiscoveryTest extends AdminTestCase
 
     public function test_a_failed_or_stopped_manual_run_can_be_retried_the_same_day(): void
     {
-        $this->configure(['use_web_search' => false, 'groq_api_key' => null]);
+        $this->configure(['use_web_search' => false]);
         $this->osmElements = [$this->cafe(1, 'Retry Cafe')];
         AiRun::forceCreate(['trigger' => 'manual', 'status' => AiRun::FAILED, 'started_at' => now()->subMinutes(50), 'finished_at' => now()->subMinutes(10)]);
         AiRun::forceCreate(['trigger' => 'manual', 'status' => AiRun::STOPPED, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(8)]);

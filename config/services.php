@@ -43,4 +43,12 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
 
+    // Google Search Console, for the "indexed" column of Admin > Listings report.
+    // A service account JSON key file (added as a user of the property in Search
+    // Console) and the property, e.g. "sc-domain:doonportal.com" or "https://doonportal.com/".
+    'search_console' => [
+        'credentials' => env('SEARCH_CONSOLE_CREDENTIALS'),
+        'site' => env('SEARCH_CONSOLE_SITE'),
+    ],
+
 ];

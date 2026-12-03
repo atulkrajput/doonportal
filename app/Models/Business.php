@@ -39,6 +39,7 @@ class Business extends Model
         return [
             'status' => BusinessStatus::class,
             'is_published' => 'boolean',
+            'needs_description' => 'boolean',
             'is_featured' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
