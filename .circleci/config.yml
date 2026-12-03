@@ -102,7 +102,7 @@ jobs:
             set ftp:ssl-force true
             set ftp:ssl-protect-data true
             set ssl:verify-certificate ${FTP_VERIFY_CERT:-yes}
-            set ssl:verify-certificate/${FTP_CERT_FINGERPRINT:-69:92:4B:8A:19:A2:45:C8:80:EB:2E:50:2D:FD:4B:BE:5B:66:72:16} no
+            set ssl:verify-certificate/${FTP_CERT_FINGERPRINT:-4E:46:DA:D1:66:7F:DB:98:D4:49:EF:AD:58:8C:85:A7:97:42:D0:45} no
             set net:max-retries 3
             set net:timeout 30
             mkdir -p -f "$FTP_PATH/storage/app/public" "$FTP_PATH/storage/app/private" "$FTP_PATH/storage/framework/cache/data" "$FTP_PATH/storage/framework/sessions" "$FTP_PATH/storage/framework/views" "$FTP_PATH/storage/logs"
