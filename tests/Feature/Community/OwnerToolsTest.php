@@ -60,7 +60,8 @@ class OwnerToolsTest extends AdminTestCase
         ])->assertCreated()->json('data.id');
 
         $submission = Submission::findOrFail($id);
-        $this->assertSame(['tagline', 'hours'], array_keys($submission->payload));
+        // MySQL JSON columns re-sort keys, so compare without key order.
+        $this->assertEqualsCanonicalizing(['tagline', 'hours'], array_keys($submission->payload));
         $this->assertSame('Old tagline', $this->business->fresh()->tagline, 'nothing changes before approval');
 
         // A second proposal replaces the pending one.
