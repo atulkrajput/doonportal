@@ -8,8 +8,9 @@ use App\Services\DataEngine\BusinessDiscovery;
 use Illuminate\Console\Command;
 
 /**
- * Daily discovery of new Dehradun businesses (scheduled at 1 AM IST in
- * routes/console.php). Found businesses wait in Admin > AI discoveries.
+ * Nightly discovery (scheduled at 1 AM IST in routes/console.php): writes the
+ * descriptions still owed, publishes draft listings that get one, and tops up
+ * with web search. Found businesses wait in Admin > AI discoveries.
  */
 class DiscoverBusinesses extends Command
 {
@@ -37,11 +38,12 @@ class DiscoverBusinesses extends Command
             $run = $discovery->run($this->option('scheduled') ? 'schedule' : 'console', onlyCategory: $this->option('category') ?: null);
         }
 
-        $this->info("Run {$run->id}: {$run->status}, {$run->found_count} businesses queued for review.");
+        $this->info("Run {$run->id}: {$run->status}, {$run->found_count} queued for review, {$run->described_count} described, {$run->published_count} drafts published.");
         if ($run->error) {
-            $this->error($run->error);
+            $run->status === AiRun::FAILED ? $this->error($run->error) : $this->warn($run->error);
         }
 
-        return $run->status === AiRun::COMPLETED ? self::SUCCESS : self::FAILURE;
+        // Degraded runs did their work in part; only a failed run is a command failure.
+        return $run->status === AiRun::FAILED ? self::FAILURE : self::SUCCESS;
     }
 }

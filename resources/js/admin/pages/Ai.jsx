@@ -690,6 +690,65 @@ function StatusCard({ tone, title, children }) {
     );
 }
 
+const RUN_STATUS_CLASS = {
+    completed: 'text-emerald-800',
+    degraded: 'text-amber-800',
+    failed: 'text-red-700',
+    stopped: 'text-stone-600',
+};
+
+function runStatusClass(status) {
+    return RUN_STATUS_CLASS[status] || 'text-amber-800';
+}
+
+/** Listings added, indexed (Search Console), visited and claimed, per month. */
+function ListingsReport() {
+    const { data, error, loading } = useApi('/admin/ai/report', { months: 6 });
+    const report = data?.data;
+    const sc = report?.search_console;
+
+    return (
+        <section className="mb-4 rounded-2xl border border-stone-200 bg-white p-4" aria-labelledby="listings-report">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="listings-report" className="text-sm font-semibold">Listings by month</h2>
+                {sc && !sc.connected && <p className="text-xs text-stone-500">Indexed: Search Console not connected (set SEARCH_CONSOLE_CREDENTIALS and SEARCH_CONSOLE_SITE).</p>}
+                {sc?.error && <p className="text-xs text-red-700">Search Console: {sc.error}</p>}
+            </div>
+            {error && <ErrorState error={error} />}
+            {loading && !report && <p className="text-sm text-stone-500">Loading…</p>}
+            {report && (
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                            <tr>
+                                <th className="px-3 py-2">Month</th>
+                                <th className="px-3 py-2 text-right">Added</th>
+                                <th className="px-3 py-2 text-right" title="Listing pages that appeared in Google results that month">Indexed</th>
+                                <th className="px-3 py-2 text-right" title="Listings opened at least once that month">Visited</th>
+                                <th className="px-3 py-2 text-right" title="Ownership claims approved that month">Claimed</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 tabular-nums">
+                            {report.months.map((m) => (
+                                <tr key={m.month}>
+                                    <td className="px-3 py-2">{m.label}</td>
+                                    <td className="px-3 py-2 text-right">
+                                        {formatNumber(m.added)}
+                                        {m.added_drafts > 0 && <span className="block text-xs text-amber-800">{m.added_drafts} draft{m.added_drafts === 1 ? '' : 's'} awaiting description</span>}
+                                    </td>
+                                    <td className="px-3 py-2 text-right">{m.indexed == null ? <span className="text-xs text-stone-500">not connected</span> : formatNumber(m.indexed)}</td>
+                                    <td className="px-3 py-2 text-right">{formatNumber(m.visited)}</td>
+                                    <td className="px-3 py-2 text-right">{formatNumber(m.claimed)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </section>
+    );
+}
+
 export function AiRuns() {
     const filters = useAdminFilters();
     const [version, setVersion] = useState(0);
@@ -774,7 +833,7 @@ export function AiRuns() {
                         )}
                     </StatusCard>
                     <StatusCard
-                        tone={!status.nightly.enabled ? 'neutral' : status.nightly.last?.status === 'failed' ? 'bad' : 'good'}
+                        tone={!status.nightly.enabled ? 'neutral' : status.nightly.last?.status === 'failed' ? 'bad' : status.nightly.last?.status === 'degraded' ? 'neutral' : 'good'}
                         title={status.nightly.enabled ? 'Nightly run is on' : 'Nightly run is off'}
                     >
                         {status.nightly.enabled && <p>Next: {formatDateTime(status.nightly.next_at)}.</p>}
@@ -855,6 +914,8 @@ export function AiRuns() {
                 </div>
             )}
 
+            <ListingsReport />
+
             {active && (
                 <section className="mb-4 rounded-2xl border border-amber-200 bg-white p-4">
                     <h2 className="mb-2 text-sm font-semibold">Live log</h2>
@@ -888,8 +949,13 @@ export function AiRuns() {
                                         {r.requested_by && <span className="block text-xs text-stone-500">by {r.requested_by}</span>}
                                         {r.category_slug && <span className="block text-xs text-stone-500">{r.category_slug} only</span>}
                                     </td>
-                                    <td className={`px-3 py-2 font-semibold ${r.status === 'failed' ? 'text-red-700' : r.status === 'completed' ? 'text-emerald-800' : r.status === 'stopped' ? 'text-stone-600' : 'text-amber-800'}`}>{humanize(r.status)}</td>
-                                    <td className="px-3 py-2 tabular-nums">{r.found_count}</td>
+                                    <td className={`px-3 py-2 font-semibold ${runStatusClass(r.status)}`}>{humanize(r.status)}</td>
+                                    <td className="px-3 py-2 tabular-nums">
+                                        {r.found_count}
+                                        {(r.described_count > 0 || r.published_count > 0) && (
+                                            <span className="block text-xs font-normal text-stone-500">{r.described_count} described · {r.published_count} published</span>
+                                        )}
+                                    </td>
                                     <td className="px-3 py-2 tabular-nums">{formatNumber(r.ai_tokens)}</td>
                                     <td className="px-3 py-2 text-xs text-stone-600">
                                         {r.error && <p className={r.status === 'failed' ? 'text-red-700' : 'text-amber-800'}>{r.error}</p>}

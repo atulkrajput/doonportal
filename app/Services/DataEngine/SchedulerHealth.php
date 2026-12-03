@@ -22,6 +22,8 @@ class SchedulerHealth
     /** Minutes past the run time limit after which a run that is still "running" is taken to be dead. */
     private const STALE_GRACE_MINUTES = 10;
 
+    private const IMPORT_STALE_HOURS = 24;
+
     public function __construct(private readonly AiSettings $settings, private readonly WebSearchBudget $searches) {}
 
     /**
@@ -54,8 +56,14 @@ class SchedulerHealth
     {
         $cutoff = now()->subMinutes((int) $this->settings->get('max_run_minutes') + self::STALE_GRACE_MINUTES);
 
+        // The monthly extract import has no run time limit (it can take long without osmium): only a day-old one is stale.
+        $importCutoff = now()->subHours(self::IMPORT_STALE_HOURS);
+
         AiRun::whereIn('status', [AiRun::RUNNING, AiRun::QUEUED, AiRun::STOPPING])
-            ->where(fn ($q) => $q->where('started_at', '<', $cutoff)->orWhere(fn ($q) => $q->whereNull('started_at')->where('created_at', '<', $cutoff)))
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('trigger', '!=', 'import')
+                    ->where(fn ($q) => $q->where('started_at', '<', $cutoff)->orWhere(fn ($q) => $q->whereNull('started_at')->where('created_at', '<', $cutoff))))
+                ->orWhere(fn ($q) => $q->where('trigger', 'import')->where('started_at', '<', $importCutoff)))
             ->get()
             ->each(function (AiRun $run) {
                 $run->forceFill([
@@ -73,12 +81,13 @@ class SchedulerHealth
     }
 
     /**
-     * The manual run that used up today's allowance: only a completed one
-     * counts, so a run that failed or was stopped can be started again.
+     * The manual run that used up today's allowance: only one that finished
+     * (completed or degraded) counts, so a run that failed or was stopped can
+     * be started again.
      */
     public function manualRunToday(): ?AiRun
     {
-        return AiRun::where('trigger', 'manual')->where('status', AiRun::COMPLETED)
+        return AiRun::where('trigger', 'manual')->whereIn('status', [AiRun::COMPLETED, AiRun::DEGRADED])
             ->where('created_at', '>=', $this->todayStart())->latest('created_at')->first();
     }
 
@@ -93,7 +102,9 @@ class SchedulerHealth
 
     public function activeRun(): ?AiRun
     {
-        return AiRun::whereIn('status', [AiRun::QUEUED, AiRun::RUNNING, AiRun::STOPPING])->latest('created_at')->first();
+        // An extract import running in the background does not block or show as the discovery run.
+        return AiRun::whereIn('status', [AiRun::QUEUED, AiRun::RUNNING, AiRun::STOPPING])->where('trigger', '!=', 'import')
+            ->latest('created_at')->first();
     }
 
     /**

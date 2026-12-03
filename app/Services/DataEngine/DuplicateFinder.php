@@ -8,7 +8,9 @@ use Illuminate\Support\Str;
 
 /**
  * Is a found business already on DoonPortal (or already in the review queue)?
- * Same phone number, or a very similar name close by, counts as the same place.
+ * First by OpenStreetMap id (queued before, or a listing created from it);
+ * then the same phone number, or a very similar name close by, counts as the
+ * same place.
  */
 class DuplicateFinder
 {
@@ -19,6 +21,33 @@ class DuplicateFinder
 
     /** @var array<string, list<array{id: string, key: string, lat: ?float, lng: ?float, phone: ?string}>>|null */
     private ?array $index = null;
+
+    /** @var array<string, true>|null OpenStreetMap ids ("node/123") already queued or listed */
+    private ?array $osmIds = null;
+
+    /**
+     * Has this OpenStreetMap element been queued (in any status) or listed before?
+     */
+    public function knownOsmId(string $externalId): bool
+    {
+        if ($this->osmIds === null) {
+            $this->osmIds = [];
+            AiDiscovery::where('source', 'osm')->select('external_id')->orderBy('id')->chunk(5000, function ($rows) {
+                foreach ($rows as $row) {
+                    $this->osmIds[$row->external_id] = true;
+                }
+            });
+            Business::withTrashed()->whereNotNull('metadata')->select(['id', 'metadata'])->orderBy('id')->chunk(1000, function ($rows) {
+                foreach ($rows as $b) {
+                    if (is_string($osm = $b->metadata['osm_id'] ?? null)) {
+                        $this->osmIds[$osm] = true;
+                    }
+                }
+            });
+        }
+
+        return isset($this->osmIds[$externalId]);
+    }
 
     /**
      * @param  array{name: string, latitude?: ?float, longitude?: ?float, phone?: ?string}  $candidate
@@ -66,6 +95,9 @@ class DuplicateFinder
      */
     public function remember(string $id, array $candidate): void
     {
+        if (is_string($osm = $candidate['osm_id'] ?? null) && $this->osmIds !== null) {
+            $this->osmIds[$osm] = true;
+        }
         $this->index();
         $this->index['queued'][] = [
             'id' => $id,

@@ -13,9 +13,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Staff decisions on discovered businesses. Approval creates a published,
- * UNVERIFIED listing through the same writer as admin edits, credited to its
- * source (never labelled verified because a machine found it).
+ * Staff decisions on discovered businesses. Approval creates an UNVERIFIED
+ * listing through the same writer as admin edits, credited to its source
+ * (never labelled verified because a machine found it). It is published only
+ * when it has a description: otherwise it is kept as a draft and the next
+ * nightly run writes one and publishes it.
  */
 class DiscoveryReview
 {
@@ -76,6 +78,7 @@ class DiscoveryReview
             $d = $discovery->data;
             $osm = $discovery->source === 'osm';
             $area = $this->area($d['locality'] ?? null, $d['address_line'] ?? null);
+            $described = filled($d['description'] ?? null);
 
             $business = $this->businesses->save(new Business, array_filter([
                 'name' => $discovery->name,
@@ -93,7 +96,7 @@ class DiscoveryReview
                 'website' => $d['website'] ?? null,
                 'amenities' => ($d['amenities'] ?? []) ?: null,
                 'payment_methods' => ($d['payment_methods'] ?? []) ?: null,
-                'is_published' => true,
+                'is_published' => $described,
                 'source_name' => $osm ? 'OpenStreetMap contributors' : ('Web: '.parse_url((string) ($discovery->evidence['url'] ?? ''), PHP_URL_HOST)),
                 'source_url' => $discovery->evidence['url'] ?? null,
                 'category_ids' => [$discovery->category_id],
@@ -102,18 +105,23 @@ class DiscoveryReview
                 'hours' => $d['hours'] ?? null,
             ], fn ($v) => $v !== null), 'business.created_from_discovery');
 
-            $business->forceFill(['metadata' => array_filter([
-                'discovery_id' => $discovery->id,
-                'discovered_via' => $discovery->source,
-                'osm_id' => $osm ? $discovery->external_id : null,
-                'opening_hours_raw' => $d['opening_hours'] ?? null,
-            ])])->save();
+            $business->forceFill([
+                'needs_description' => ! $described,
+                'metadata' => array_filter([
+                    'discovery_id' => $discovery->id,
+                    'discovered_via' => $discovery->source,
+                    'osm_id' => $osm ? $discovery->external_id : null,
+                    'opening_hours_raw' => $d['opening_hours'] ?? null,
+                    'cuisine' => $d['cuisine'] ?? null,
+                ]),
+            ])->save();
 
             $discovery->forceFill([
                 'status' => AiDiscovery::APPROVED,
                 'business_id' => $business->id,
                 'reviewer_id' => $actor->id,
                 'reviewed_at' => now(),
+                'review_notes' => $described ? $discovery->review_notes : trim(($discovery->review_notes ? $discovery->review_notes.' ' : '').'Saved as a draft: it is published once a description is written.'),
             ])->save();
             $this->audit->log('ai_discovery.approved', $discovery, null, ['business_id' => $business->id], $actor);
 

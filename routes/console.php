@@ -14,7 +14,7 @@ Artisan::command('inspire', function () {
 // Heartbeat so Admin > Discovery runs can show whether the cron is working.
 Schedule::call(fn () => app(SchedulerHealth::class)->tick())->everyMinute()->name('scheduler-heartbeat');
 
-// Nightly: find new Dehradun businesses and queue them for staff review.
+// Nightly: write owed descriptions (publishing drafts that get one) and find new businesses for review.
 Schedule::command('doon:discover --scheduled')
     ->dailyAt('01:00')->timezone('Asia/Kolkata')
     ->withoutOverlapping(180);
@@ -23,3 +23,10 @@ Schedule::command('doon:discover --scheduled')
 Schedule::command('doon:discover --queued')
     ->everyMinute()
     ->withoutOverlapping(180);
+
+// Monthly: refresh OpenStreetMap places from the Geofabrik extract (replaces the
+// daily Overpass queries). Only new places are queued; descriptions follow nightly.
+Schedule::command('doon:osm-import --download --scheduled')
+    ->monthlyOn(2, '02:30')->timezone('Asia/Kolkata')
+    ->withoutOverlapping(720)
+    ->runInBackground();

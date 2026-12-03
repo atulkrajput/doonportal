@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One run of the daily discovery (scheduled at 1 AM IST, or started by staff).
+ * One run of the daily discovery (scheduled at 1 AM IST, or started by staff),
+ * or of the monthly OpenStreetMap extract import (trigger "import").
  */
 class AiRun extends Model
 {
@@ -26,15 +27,24 @@ class AiRun extends Model
 
     public const COMPLETED = 'completed';
 
+    /** Finished, but OpenStreetMap was down or descriptions had to be skipped. */
+    public const DEGRADED = 'degraded';
+
     public const FAILED = 'failed';
 
-    protected $fillable = ['trigger', 'status', 'category_slug', 'stats', 'found_count', 'ai_tokens', 'error', 'started_at', 'finished_at'];
+    /** Statuses of a run that has ended. */
+    public const ENDED = [self::COMPLETED, self::DEGRADED, self::FAILED, self::STOPPED];
+
+    protected $fillable = ['trigger', 'status', 'category_slug', 'stats', 'found_count', 'described_count', 'published_count', 'ai_tokens', 'error', 'started_at', 'finished_at'];
 
     protected function casts(): array
     {
         return [
             'stats' => 'array',
             'found_count' => 'integer',
+            'described_count' => 'integer',
+            'published_count' => 'integer',
+            'alerted_at' => 'datetime',
             'ai_tokens' => 'integer',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
