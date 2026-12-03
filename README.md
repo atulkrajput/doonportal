@@ -36,7 +36,7 @@ Business discovery takes OpenStreetMap places from a downloaded extract, not fro
    php artisan doon:osm-import              # or: php artisan doon:osm-import /path/to/file.osm.pbf
    ```
 
-   It works with plain PHP (about 2–5 minutes for the Central Zone file, up to 1 GB memory). If [osmium-tool](https://osmcode.org/osmium-tool/) is installed (`apt install osmium-tool`), the file is cropped to Dehradun first, which makes this take seconds.
+   It works with plain PHP (measured on the December 2026 Central Zone file: about 2 minutes, under 100 MB memory; it holds about 490 named businesses inside Dehradun before dedupe). If [osmium-tool](https://osmcode.org/osmium-tool/) is installed (`apt install osmium-tool`), the file is cropped to Dehradun first, which makes this take seconds.
 
 3. Monthly refresh: already scheduled in `routes/console.php` (`doon:osm-import --download --scheduled`, 2nd of each month, 02:30 IST). It needs the scheduler cron (`* * * * * php artisan schedule:run`) and discovery switched on in Admin > AI settings. Only places not seen before are added.
 
