@@ -31,7 +31,8 @@ class MarketingAdminTest extends AdminTestCase
             ->assertOk()->assertJsonPath('data.ga4_measurement_id', 'G-ABC123XYZ')->assertJsonPath('data.gtm_container_id', null);
 
         $log = AuditLog::where('action', 'settings.tracking_updated')->sole();
-        $this->assertSame(['ga4_measurement_id' => null, 'meta_pixel_id' => null], $log->old_values);
+        // MySQL JSON columns re-sort keys, so compare without key order.
+        $this->assertEquals(['ga4_measurement_id' => null, 'meta_pixel_id' => null], $log->old_values);
 
         $this->getJson('/api/v1/admin/settings/nope')->assertNotFound();
     }
